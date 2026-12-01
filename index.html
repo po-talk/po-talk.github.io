@@ -706,6 +706,11 @@
   .pf-name{ font-weight:700; font-size:15px }
   .pf-edit{ margin-left:auto; font-size:12px; color:var(--link) }
   .pf-open-label{ display:none; font-size:13px; color:var(--sub) }
+  /* 開いたときは見出しの絵文字が隠れるので、名前の欄の左に今のアバターを出す（下のボタンで選ぶと変わる） */
+  .pf-name-row{ display:flex; align-items:center; gap:10px }
+  .pf-name-row input{ flex:1; min-width:0 }
+  .pf-preview{ flex:none; width:46px; height:46px; display:grid; place-items:center; font-size:28px; line-height:1;
+    border-radius:50%; background:var(--panel); border:1px solid var(--border) }
   /* 開いている間は summary を「あなたの名前」ラベル行に変身させ、右端に「閉じる」を置く。
      枠（背景・境界線）は外し、他のラベルと同じ余白で入力欄に繋げる（独立行を作らず一体化） */
   /* :not(.pf-collapsed) … 閉じるアニメーション中（openはまだtrue）は閉じた見た目に切り替える */
@@ -1394,7 +1399,10 @@
       <span class="pf-edit" id="pfEdit">変更 ▾</span>
     </summary>
     <div class="pf-body"><div>
-      <input id="name" placeholder="ゲスト" autocomplete="off" maxlength="20" aria-label="あなたの名前">
+      <div class="pf-name-row">
+        <span class="pf-preview" id="pfPreview" aria-hidden="true">🦞</span>
+        <input id="name" placeholder="ゲスト" autocomplete="off" maxlength="20" aria-label="あなたの名前">
+      </div>
 
       <label>アバター</label>
       <div id="avatars" class="avatars"></div>
@@ -2974,6 +2982,7 @@ if (!savedRaw) { profile.name = randomTeaName(); profile.emoji = pickRand(AVATAR
 // 折りたたみヘッダに現在の絵文字＋名前を映す（閉じていても誰か分かるように）
 const renderProfileSummary = () => {
   $('pfEmoji').textContent = profile.emoji || '🙂'
+  $('pfPreview').textContent = profile.emoji || '🙂'   // 名前の欄の左（開いたとき）
   $('pfName').textContent = profile.name || '名前・アバターを設定'
 }
 
