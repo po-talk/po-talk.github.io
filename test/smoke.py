@@ -4556,14 +4556,14 @@ def T108(r, room):
     shape5 = t.wait_for(kids + " === 'R|R|R|P|F:もっとみる（ほか 1 部屋）'", timeout=SHORT)
     # ぽちっと通話の部屋は線の上（畳んだ部分の下に出ない・利用者 12-16）
     t.eval("(o => { if (!o.checked) { o.checked = true; o.dispatchEvent(new Event('change')) } })(document.getElementById('lobbyPttOpt'))")
-    # 開いて 1 分の部屋は線の上（ぽっと通話の線の上の部屋のすぐ後ろ）、5 時間ひとりの部屋は線の下（v0.16.41・利用者 12-17）
+    # 開いて 1 分の部屋は線の上（見えているぽっと通話の部屋を全部並べたあと・v0.16.42）、5 時間ひとりの部屋は線の下（v0.16.41・利用者 12-17）
     t.eval("__potPttFake('pk108', { ch: 't108ptt0', name: 'ぽち', ag: 60 })")
     t.eval("__potPttFake('pk108o', { ch: 't108old0', name: 'ふるい', ag: 5 * 3600 })")
     kidsP = kids.replace("e.matches('button.room') ?", "e.matches('[data-ptt=t108ptt0]') ? 'B' : e.matches('[data-ptt=t108old0]') ? 'O' : e.matches('.ptt-room') ? '' : e.matches('button.room') ?").replace(".join('|')", ".filter(Boolean).join('|')")
     # 本物のリレーから来た部屋は数えない（どこに並ぶかは向こう次第）
-    shape6 = t.wait_for(kidsP + " === 'R|R|B|R|P|F:もっとみる（ほか 2 部屋）'", timeout=SHORT)
+    shape6 = t.wait_for(kidsP + " === 'R|R|R|B|P|F:もっとみる（ほか 2 部屋）'", timeout=SHORT)
     t.eval("document.querySelector('#lobbyList .lobby-fold').click()")
-    shape7 = t.wait_for("/^R\\|R\\|B\\|R\\|F:たたむ\\|R\\|.*O/.test(" + kidsP + ")", timeout=SHORT)
+    shape7 = t.wait_for("/^R\\|R\\|R\\|B\\|F:たたむ\\|R\\|.*O/.test(" + kidsP + ")", timeout=SHORT)
     t.eval("document.querySelector('#lobbyList .lobby-fold').click()")
     shape6 = shape6 and shape7
     t.eval("(o => { o.checked = false; o.dispatchEvent(new Event('change')) })(document.getElementById('lobbyPttOpt'))")   # 後のテストに残さない
