@@ -9726,7 +9726,7 @@ const renderLobby = () => {
   foldNow.forEach(r => { if (reorder || !lobbyFoldKnown.has(r)) lobbyFold.add(r) })
   lobbyFoldKnown = new Set(names)
   // ぽちっと通話の部屋も同じ線引き（v0.16.41・利用者 12-17「上に出ちゃう」）。ひとりで静かなら線の下の末尾へ。
-  //   線の上に残る部屋は、ぽっと通話の線の上の部屋のすぐ後ろ。2択を出している部屋は上にも下にも動かさない（押した指の下から逃げない）
+  //   線の上に残る部屋は、見えているぽっと通話の部屋のあと（下の shown のあと・v0.16.42）。2択を出している部屋は上にも下にも動かさない（押した指の下から逃げない）
   const ptt = pttLive(), pttKeys = pttSort(ptt).map(ch => 'ptt:' + ch)
   pttKeys.forEach(k => {
     const ch = k.slice(4)
@@ -9905,11 +9905,10 @@ const renderLobby = () => {
   const shown = [...above, ...below.slice(0, 1)].slice(0, LOBBY_MAX_ROOMS)
   // ぽちっと通話の部屋は線の上（線の上の部屋のすぐ後ろ）。畳んだ部分の下に出ると、隠した部屋より下に人のいる部屋が来る（利用者 12-16）
   const pttUp = pttAbove.slice(0, LOBBY_MAX_ROOMS).map(k => k.slice(4))
-  shown.forEach((room, i) => {
-    if (i === above.length) renderPttRooms(list, ptt, pttUp)
-    addCard(room, list)
-  })
-  if (shown.length <= above.length) renderPttRooms(list, ptt, pttUp)
+  // ぽちっと通話の部屋は、線より上に見えているぽっと通話の部屋（線の下の 1 部屋目も含む）を全部並べたあと。
+  //   別のページへ移る、慣れた人向けの部屋なので、ぽっと通話の部屋より先に出さない（利用者 12-25）
+  shown.forEach(room => addCard(room, list))
+  renderPttRooms(list, ptt, pttUp)
   const foldBtn = (key, open) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'lobby-fold'; b._k = key
     b.textContent = open ? 'たたむ' : 'もっとみる（ほか ' + (below.length - 1) + ' 部屋）'
