@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  ぽっと通話〈実験版〉 v0.16.44
+  ぽっと通話〈実験版〉 v0.16.45
   同じ部屋名を開いた人どうしが、ブラウザだけで声でつながるミニ通話アプリ。
   サーバは持たない（相手発見＝公開Nostrリレー／音声＝WebRTC・Cloudflare TURN経由）。
   ビルドもパッケージも無く、この1ファイルで完結する。GitHub Pages で配信。
@@ -718,12 +718,14 @@
   .pf-rev-em.spin{ animation:pfSpin .28s ease-out }
   @keyframes pfSpin{ from{ transform:rotate(-120deg) scale(.6); opacity:0 } to{ transform:none; opacity:1 } }
   @media (prefers-reduced-motion: reduce){ .pf-rev-em.spin{ animation:none } }
-  /* 3 つの点＝いま何枠目か。中身のある枠は塗り、空き枠は輪だけ */
-  .pf-rev-dots{ position:absolute; left:50%; bottom:-9px; transform:translateX(-50%); display:flex; gap:3px }
-  .pf-rev-dots i{ width:5px; height:5px; border-radius:50%; border:1px solid var(--sub); box-sizing:border-box }
+  /* 3 つの印。**いまの枠は横長のバー**（形で分かる・色はアプリ色）、ほかは小さな点。中身のある枠は塗り、空き枠は輪だけ。
+     v0.16.44 は大きさの差だけで、塗りが「選択中」に見えた（利用者 12-25）→ v0.16.45 で形を変えた */
+  .pf-rev-dots{ position:absolute; left:50%; bottom:-10px; transform:translateX(-50%); display:flex; align-items:center; gap:4px }
+  .pf-rev-dots i{ width:5px; height:5px; border-radius:3px; border:1px solid var(--sub); box-sizing:border-box; opacity:.7;
+    transition:width .2s }
   .pf-rev-dots i.full{ background:var(--sub) }
-  .pf-rev-dots i.on{ border-color:var(--link); background:var(--link); transform:scale(1.3) }
-  .pf-rev-dots i.on:not(.full){ background:transparent }
+  .pf-rev-dots i.on{ width:16px; height:6px; border-color:var(--link); background:var(--link); opacity:1 }
+  .pf-rev-dots i.on:not(.full){ background:transparent; border-width:1.5px }
   /* 開いている間は summary を「あなたの名前」ラベル行に変身させ、右端に「閉じる」を置く。
      枠（背景・境界線）は外し、他のラベルと同じ余白で入力欄に繋げる（独立行を作らず一体化） */
   /* :not(.pf-collapsed) … 閉じるアニメーション中（openはまだtrue）は閉じた見た目に切り替える */
@@ -2120,7 +2122,7 @@ window.__potPending = () => { try { return pendingPeers().map(p => p.name || p.i
 // ───────────────────────────────────────────────────────────────────────────
 // 版。**ここが唯一の定義**（画面表示もここから入れる）。ファイル冒頭のコメントにも同じ番号が
 // 書いてあるので、上げるときは両方直すこと（食い違いは test/smoke.py の T15 が検出する）。
-const APP_VERSION = 'v0.16.44'
+const APP_VERSION = 'v0.16.45'
 
 // ─── 節マニフェスト（目次・出現順） ───────────────────────────────────────
 // このファイルは下のバナーコメントで探せる。バナーは実務の目録としてそのまま保つ。
