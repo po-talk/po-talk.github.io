@@ -4574,6 +4574,19 @@ def T108(r, room):
             % (fn_ok, fn, bool(shape1), empty1, title1, opened, bool(shape2), first_h, empty2, bool(title2), bool(shape3), bool(shape4), bool(shape5), bool(shape6), t.eval(kidsP), errs or 'なし'))
 
 
+def T111(r, room):
+    """季節のアバター：端末の時刻で、12-25 まではクリスマス、12-26〜01-07 はお正月、01-08 からは初期の一覧（v0.16.43）"""
+    t = r.open_tab()
+    f = lambda y, m, d, h=0: t.eval("__potAvatarsAt(new Date(%d, %d, %d, %d).getTime())" % (y, m - 1, d, h))
+    xmas, ny1, ny2, base = f(2026, 12, 25, 23), f(2026, 12, 26), f(2027, 1, 7, 23), f(2027, 1, 8)
+    import unicodedata
+    cnt = lambda s: len([c for c in s if unicodedata.category(c) != 'Mn' and c not in '\ufe0f\u200d'])
+    ok = '🎅' in xmas and '🎍' in ny1 and '🐑' in ny1 and '⭐' in ny1 and '🎅' not in ny1 and ny1 == ny2 and '🎍' not in base and '🐸' in base \
+        and ny1.startswith('🦞') and cnt(ny1) == 16
+    r.check('T111', '季節のアバター：クリスマス → お正月（〜1/7）→ 初期', ok, 'pass',
+            '12/25 23時=%s / 12/26=%s（%d 個）/ 1/7 23時=%s / 1/8=%s' % (xmas, ny1, cnt(ny1), ny2, base))
+
+
 def T109(r, room):
     """話題タグの候補（v0.16.38）：「部屋を作る」に 4 つ（🌱 は「はじめてです・話し相手募集」に入れ替わる）・押すと選ぶ／もう一度で外す。
     「部屋を作って待ってみませんか？」から開くと募集の札が選ばれている。新しく作った部屋に入ると付き、2 人目が来たら外れる。
@@ -4888,6 +4901,8 @@ def main():
             T106(r, room)
         if run('T107'):
             T107(r, room)
+        if run('T111'):
+            T111(r, room)
         if run('T108'):
             T108(r, room)
         if run('T109'):
