@@ -4442,7 +4442,8 @@ def T105(r, room):
         time.sleep(1.5); a.wait_for(BOOTED, timeout=SHORT)
         got = json.loads(a.eval("JSON.stringify(Object.fromEntries(%s.map(k => [k, localStorage.getItem(k)])))" % json.dumps(KEYS)))
         pf = json.loads(got['pot-call-profile'] or '{}')
-        took = pf == {'name': 'ひっこしのテスト', 'emoji': '🦊'} and json.loads(got['pot-call-stats'] or '{}').get('joins') == 7 and got['pot-call-theme'] == 'night'
+        # v0.16.44 から読み込み時に絵文字プール（pool・slot）が足される＝取り込んだ絵文字が 1 枠目に入っていればよい
+        took = {k: pf.get(k) for k in ('name', 'emoji')} == {'name': 'ひっこしのテスト', 'emoji': '🦊'} and pf.get('pool', ['🦊'])[0] == '🦊' and 'evil' not in pf and json.loads(got['pot-call-stats'] or '{}').get('joins') == 7 and got['pot-call-theme'] == 'night'
         shown = a.eval("document.getElementById('name').value") == 'ひっこしのテスト'
         only = got['pot-call-live'] != '{"room":"x"}' and got['pot-call-bgm'] != 'x' * 100
         once = a.eval("location.hash") == keep and not a.eval("window.__potToasts().some(t => t.key === 'import')")
@@ -4585,6 +4586,49 @@ def T111(r, room):
         and ny1.startswith('🦞') and cnt(ny1) == 16
     r.check('T111', '季節のアバター：クリスマス → お正月（〜1/7）→ 初期', ok, 'pass',
             '12/25 23時=%s / 12/26=%s（%d 個）/ 1/7 23時=%s / 1/8=%s' % (xmas, ny1, cnt(ny1), ny2, base))
+
+
+def T112(r, room):
+    """絵文字プール（v0.16.44）：名前の欄の左が 3 枠のリボルバー。古い保存は今の絵文字が 1 枠目・残りは空き枠（＋）。
+    回すと次の枠、空き枠では相手に送る絵文字は変わらず、一覧で選ぶとその枠に入る。読み込み直しても残る。
+    空き枠のまま欄を閉じたら絵文字のある枠に戻る。古い版が emoji だけ変えても、見ている枠に合わせ直す"""
+    t = r.open_tab()
+    def reload(js):
+        t.eval(js); t.call('Page.reload'); time.sleep(0.5); t.wait_for(BOOTED, timeout=SHORT)
+        t.eval("localStorage.setItem('pot-call-hide-help','1'); document.querySelectorAll('dialog[open]').forEach(d => d.close())")
+    st = "JSON.stringify((p => [p.pool, p.slot, p.emoji])(JSON.parse(localStorage.getItem('pot-call-profile'))))"
+    view = "document.getElementById('pfRevEm').textContent + '|' + [...document.querySelectorAll('#pfRevDots i')].map(d => (d.classList.contains('on') ? '*' : '') + (d.classList.contains('full') ? 'F' : 'o')).join('') + '|' + ([...document.querySelectorAll('#avatars .avatar[aria-pressed=true]')].map(b => b.textContent).join('') || '-')"
+    reload("localStorage.setItem('pot-call-profile', JSON.stringify({ name: 'ぷーる', emoji: '🐼' }))")
+    s0, v0 = json.loads(t.eval(st)), t.eval(view)
+    t.eval("document.getElementById('profileBox').open = true")
+    t.eval("document.getElementById('pfPreview').click()")
+    s1, v1 = json.loads(t.eval(st)), t.eval(view)
+    t.eval("[...document.querySelectorAll('#avatars .avatar')].find(b => b.textContent === '🦊').click()")
+    s2, v2, sum2 = json.loads(t.eval(st)), t.eval(view), t.eval("document.getElementById('pfEmoji').textContent")
+    t.eval("document.getElementById('pfPreview').click()")   # 3 枠目（空き）
+    s3 = json.loads(t.eval(st))
+    t.eval("document.getElementById('pfPreview').click()")   # 1 枠目に戻る
+    s4, v4 = json.loads(t.eval(st)), t.eval(view)
+    # 読み込み直しても残る
+    reload("")
+    s5 = json.loads(t.eval(st))
+    # 空き枠のまま閉じる → 絵文字のある枠へ
+    t.eval("document.getElementById('profileBox').open = true; document.getElementById('pfPreview').click(); document.getElementById('pfPreview').click()")
+    s6a = json.loads(t.eval(st))
+    t.eval("document.getElementById('profileBox').open = false")
+    s6 = t.wait_for("(p => p.slot === 1 && p.emoji === '🦊')(JSON.parse(localStorage.getItem('pot-call-profile')))", timeout=SHORT)
+    # 古い版が emoji だけ変えた
+    reload("localStorage.setItem('pot-call-profile', JSON.stringify(Object.assign(JSON.parse(localStorage.getItem('pot-call-profile')), { emoji: '🐧' })))")
+    s7 = json.loads(t.eval(st))
+    errs = t.eval('__T.errors')
+    ok = (s0 == [['🐼', '', ''], 0, '🐼'] and v0 == '🐼|*Foo|🐼'
+          and s1 == [['🐼', '', ''], 1, '🐼'] and v1 == '＋|F*oo|-'
+          and s2 == [['🐼', '🦊', ''], 1, '🦊'] and v2 == '🦊|F*Fo|🦊' and sum2 == '🦊'
+          and s3 == [['🐼', '🦊', ''], 2, '🦊'] and s4 == [['🐼', '🦊', ''], 0, '🐼'] and v4 == '🐼|*FFo|🐼'
+          and s5 == s4 and s6a[1] == 2 and s6 and s7 == [['🐼', '🐧', ''], 1, '🐧'] and not errs)
+    r.check('T112', '絵文字プール：3 枠のリボルバー・空き枠・選ぶと入る・残る・閉じたら戻る・古い版と食い違わない', ok, 'pass',
+            '初め=%s %s / 回す=%s %s / 選ぶ=%s %s 見出し=%s / 空き=%s / 1枠目=%s %s / 読み直し=%s / 空きで閉じる=%s→%s / 古い版=%s / エラー=%s'
+            % (s0, v0, s1, v1, s2, v2, sum2, s3, s4, v4, s5, s6a, bool(s6), s7, errs or 'なし'))
 
 
 def T109(r, room):
@@ -4901,6 +4945,8 @@ def main():
             T106(r, room)
         if run('T107'):
             T107(r, room)
+        if run('T112'):
+            T112(r, room)
         if run('T111'):
             T111(r, room)
         if run('T108'):

@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  ぽっと通話〈実験版〉 v0.16.43
+  ぽっと通話〈実験版〉 v0.16.44
   同じ部屋名を開いた人どうしが、ブラウザだけで声でつながるミニ通話アプリ。
   サーバは持たない（相手発見＝公開Nostrリレー／音声＝WebRTC・Cloudflare TURN経由）。
   ビルドもパッケージも無く、この1ファイルで完結する。GitHub Pages で配信。
@@ -707,10 +707,23 @@
   .pf-edit{ margin-left:auto; font-size:12px; color:var(--link) }
   .pf-open-label{ display:none; font-size:13px; color:var(--sub) }
   /* 開いたときは見出しの絵文字が隠れるので、名前の欄の左に今のアバターを出す（下のボタンで選ぶと変わる） */
-  .pf-name-row{ display:flex; align-items:center; gap:10px }
+  .pf-name-row{ display:flex; align-items:center; gap:10px; margin-bottom:6px }   /* 下の余白＝リボルバーの点が「アバター」に触れない */
   .pf-name-row input{ flex:1; min-width:0 }
   .pf-preview{ flex:none; width:46px; height:46px; display:grid; place-items:center; font-size:28px; line-height:1;
-    border-radius:50%; background:var(--panel); border:1px solid var(--border) }
+    border-radius:50%; background:var(--panel); border:1px solid var(--border);
+    position:relative; margin:0; padding:0; color:inherit; cursor:pointer }
+  .pf-preview:disabled{ opacity:.5; cursor:default }
+  .pf-rev-em{ display:block }
+  .pf-rev-em.empty{ font-size:20px; color:var(--sub) }
+  .pf-rev-em.spin{ animation:pfSpin .28s ease-out }
+  @keyframes pfSpin{ from{ transform:rotate(-120deg) scale(.6); opacity:0 } to{ transform:none; opacity:1 } }
+  @media (prefers-reduced-motion: reduce){ .pf-rev-em.spin{ animation:none } }
+  /* 3 つの点＝いま何枠目か。中身のある枠は塗り、空き枠は輪だけ */
+  .pf-rev-dots{ position:absolute; left:50%; bottom:-9px; transform:translateX(-50%); display:flex; gap:3px }
+  .pf-rev-dots i{ width:5px; height:5px; border-radius:50%; border:1px solid var(--sub); box-sizing:border-box }
+  .pf-rev-dots i.full{ background:var(--sub) }
+  .pf-rev-dots i.on{ border-color:var(--link); background:var(--link); transform:scale(1.3) }
+  .pf-rev-dots i.on:not(.full){ background:transparent }
   /* 開いている間は summary を「あなたの名前」ラベル行に変身させ、右端に「閉じる」を置く。
      枠（背景・境界線）は外し、他のラベルと同じ余白で入力欄に繋げる（独立行を作らず一体化） */
   /* :not(.pf-collapsed) … 閉じるアニメーション中（openはまだtrue）は閉じた見た目に切り替える */
@@ -1419,7 +1432,8 @@
     </summary>
     <div class="pf-body"><div>
       <div class="pf-name-row">
-        <span class="pf-preview" id="pfPreview" aria-hidden="true">🦞</span>
+        <!-- 絵文字プール（v0.16.44）：3 枠のリボルバー。押すと次の枠へ回る。下の一覧で選ぶと、いまの枠に入る -->
+        <button type="button" class="pf-preview" id="pfPreview" aria-label="アバターを切り替える（3 つまで持てます）"><span class="pf-rev-em" id="pfRevEm">🦞</span><span class="pf-rev-dots" id="pfRevDots" aria-hidden="true"><i></i><i></i><i></i></span></button>
         <input id="name" placeholder="ゲスト" autocomplete="off" maxlength="20" aria-label="あなたの名前">
       </div>
 
@@ -2106,7 +2120,7 @@ window.__potPending = () => { try { return pendingPeers().map(p => p.name || p.i
 // ───────────────────────────────────────────────────────────────────────────
 // 版。**ここが唯一の定義**（画面表示もここから入れる）。ファイル冒頭のコメントにも同じ番号が
 // 書いてあるので、上げるときは両方直すこと（食い違いは test/smoke.py の T15 が検出する）。
-const APP_VERSION = 'v0.16.43'
+const APP_VERSION = 'v0.16.44'
 
 // ─── 節マニフェスト（目次・出現順） ───────────────────────────────────────
 // このファイルは下のバナーコメントで探せる。バナーは実務の目録としてそのまま保つ。
@@ -3017,11 +3031,34 @@ const saveProfile = () => lsSet(PROFILE_KEY, JSON.stringify(profile))
 // 初回だけ（保存が無い＝初見）：ランダムな名前＋絵文字を初期値にして即保存＝リロードでも安定（レアは"初回の引き"）。
 // 既存ユーザー（savedRaw あり）は上書きしない。名前は編集可（下で input に反映）。
 if (!savedRaw) { profile.name = randomTeaName(); profile.emoji = pickRand(AVATARS); saveProfile() }
+// 絵文字プール（v0.16.44・利用者 12-25）：pool＝3 枠（空き枠は ''）、slot＝いま見ている枠。相手に送るのは profile.emoji だけ。
+//   空き枠を見ている間も profile.emoji は前の絵文字のまま（選ぶまで変えない）。古い版は pool を知らずに emoji だけ変えるので、
+//   読み込み時に「見ている枠＝emoji」に合わせ直す＝古い版で選び直しても食い違わない
+const POOL_N = 3
+const poolFix = () => {
+  const had = Array.isArray(profile.pool) && profile.pool.length > 0, p = had ? profile.pool : []
+  profile.pool = Array.from({ length: POOL_N }, (_, i) => typeof p[i] === 'string' && p[i].length <= 16 ? p[i] : '')
+  profile.slot = Number.isInteger(profile.slot) && profile.slot >= 0 && profile.slot < POOL_N ? profile.slot : 0
+  if (!had) profile.pool[0] = profile.emoji   // 初めて（pool の無い保存）＝いまの絵文字を 1 枠目に
+  poolSettle()
+  if (profile.pool[profile.slot] !== profile.emoji) profile.pool[profile.slot] = profile.emoji
+}
+// 空き枠を見たままにしない：絵文字の入っている枠（いまの絵文字の枠）へ戻す
+const poolSettle = () => {
+  if (profile.pool[profile.slot]) return
+  const i = profile.pool.indexOf(profile.emoji)
+  profile.slot = i >= 0 ? i : 0
+}
+poolFix(); saveProfile()
 
 // 折りたたみヘッダに現在の絵文字＋名前を映す（閉じていても誰か分かるように）
 const renderProfileSummary = () => {
   $('pfEmoji').textContent = profile.emoji || '🙂'
-  $('pfPreview').textContent = profile.emoji || '🙂'   // 名前の欄の左（開いたとき）
+  // 名前の欄の左（開いたとき）＝リボルバー。空き枠は「＋」
+  const cur = profile.pool[profile.slot], em = $('pfRevEm')
+  em.textContent = cur || '＋'; em.classList.toggle('empty', !cur)
+  $('pfRevDots').querySelectorAll('i').forEach((d, i) => { d.classList.toggle('on', i === profile.slot); d.classList.toggle('full', !!profile.pool[i]) })
+  $('pfPreview').setAttribute('aria-label', 'アバターを切り替える（' + (profile.slot + 1) + ' / ' + POOL_N + (cur ? '' : '・空き') + '）')
   $('pfName').textContent = profile.name || '名前・アバターを設定'
 }
 
@@ -3049,14 +3086,22 @@ const avatarsEl = $('avatars')
 AVATARS.forEach(e => {
   const b = document.createElement('button')
   b.type = 'button'; b.className = 'avatar'; b.textContent = e
-  b.setAttribute('aria-pressed', String(e === profile.emoji))
   b.onclick = () => {
-    profile.emoji = e; saveProfile()
-    avatarsEl.querySelectorAll('.avatar').forEach(x => x.setAttribute('aria-pressed', String(x === b)))
-    renderProfileSummary()
+    profile.emoji = e; profile.pool[profile.slot] = e; saveProfile()
+    renderAvatarPressed(); renderProfileSummary()
   }
   avatarsEl.appendChild(b)
 })
+// 選択中の印は「いま見ている枠の絵文字」に付ける（空き枠なら何も付かない）
+const renderAvatarPressed = () => avatarsEl.querySelectorAll('.avatar').forEach(x => x.setAttribute('aria-pressed', String(x.textContent === profile.pool[profile.slot])))
+renderAvatarPressed()
+$('pfPreview').onclick = () => {
+  profile.slot = (profile.slot + 1) % POOL_N
+  if (profile.pool[profile.slot]) profile.emoji = profile.pool[profile.slot]
+  saveProfile(); renderAvatarPressed(); renderProfileSummary()
+  const em = $('pfRevEm'); em.classList.remove('spin'); void em.offsetWidth; em.classList.add('spin')
+}
+const poolClose = () => { const was = profile.slot; poolSettle(); if (profile.slot !== was) { saveProfile(); renderAvatarPressed(); renderProfileSummary() } }
 
 // 名前の欄は**畳んだ状態**から始める（v0.16.17・PLAN-ui-text 原則 1）。〜v0.16.16 は初回だけ開いていた＝
 // 最初の画面にアバター 16 個と 🌱 の説明と名刺のボタンまで並んで、文字が多かった。
@@ -3064,6 +3109,7 @@ const profileBox = $('profileBox')
 profileBox.open = false
 const syncToggleLabel = () => { $('pfEdit').textContent = profileBox.open ? '閉じる ▴' : '変更 ▾' }
 profileBox.addEventListener('toggle', syncToggleLabel)  // 開閉に追従して文言を切り替え
+profileBox.addEventListener('toggle', () => { if (!profileBox.open) poolClose() })   // 空き枠のまま閉じたら、絵文字のある枠へ戻す
 syncToggleLabel()
 
 // 開閉をスライドさせる。<details> の既定は瞬時に切り替わるので、summary のクリックを横取りして
@@ -3113,6 +3159,7 @@ renderGrow()
 const lockProfile = on => {
   nameInput.disabled = on
   avatarsEl.querySelectorAll('.avatar').forEach(b => { b.disabled = on })
+  $('pfPreview').disabled = on
   if (on) { clearTimeout(pfAnim); profileBox.classList.remove('pf-collapsed'); profileBox.open = false }  // 通話中は畳む（アニメ途中でも確実に閉じる）
   profileBox.classList.toggle('locked', on)     // 「変更」トグルもグレーアウト＋操作不可に
 }
